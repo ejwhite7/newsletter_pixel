@@ -35,27 +35,6 @@ function logRejectionOnce(logger, category) {
   logger.warn('Tracking event rejected', { category });
 }
 
-function parseExpiry(value) {
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (typeof value !== 'string' || !value) return null;
-  const milliseconds = Date.parse(value);
-  return Number.isFinite(milliseconds) ? Math.floor(milliseconds / 1000) : null;
-}
-
-function unsignedMigrationEnabled(environment, overrides, now, logger) {
-  const requested = overrides.allowUnsigned
-    ?? booleanEnvironment(environment.ALLOW_UNSIGNED_TRACKING);
-  if (!requested) return false;
-  const expiresAt = parseExpiry(
-    overrides.unsignedExpiresAt ?? environment.UNSIGNED_TRACKING_EXPIRES_AT,
-  );
-  if (!expiresAt || expiresAt <= now) {
-    logRejectionOnce(logger, 'unsigned_migration_expired_or_unconfigured');
-    return false;
-  }
-  return true;
-}
-
 function signedEventIdentity(token, audience, now) {
   const tokenHash = createHash('sha256').update(token).digest('base64url');
   const bucket = Math.floor(now / EVENT_ID_BUCKET_SECONDS);
@@ -101,17 +80,21 @@ export function createTrackingHandler(config) {
       return;
     }
 
-    const secret = overrides.secret ?? environment.TRACKING_TOKEN_SECRET;
-    if (!validateTrackingSecret(secret)) {
-      logger.warn('Tracking delivery disabled: invalid TRACKING_TOKEN_SECRET');
-      return;
+    // A secret is needed only to read signed tokens. Without one, merge-tag
+    // values are still accepted and signed tokens are refused.
+    const configuredSecret = overrides.secret ?? environment.TRACKING_TOKEN_SECRET;
+    const secret = validateTrackingSecret(configuredSecret) ? configuredSecret : undefined;
+    if (configuredSecret !== undefined && configuredSecret !== '' && !secret) {
+      logRejectionOnce(logger, 'invalid_tracking_token_secret');
     }
+    const requireSigned = overrides.requireSigned
+      ?? booleanEnvironment(environment.REQUIRE_SIGNED_TRACKING);
 
     const now = overrides.now ?? Math.floor(Date.now() / 1000);
     const resolved = resolveRequestData(req.query, config.audience, {
       secret,
       previousSecret: overrides.previousSecret ?? environment.TRACKING_TOKEN_SECRET_PREVIOUS,
-      allowUnsigned: unsignedMigrationEnabled(environment, overrides, now, logger),
+      requireSigned,
       now,
     });
     if (!resolved.ok) {

@@ -78,29 +78,50 @@ test('bot endpoint emits an audience-bound bot event', async () => {
   assert.equal(harness.requests[0].payload.is_bot, true);
 });
 
-test('supports temporary numeric legacy traffic only when explicitly enabled', async () => {
-  const query = { email: 'legacy@example.com', subscriber_id: '123', post_id: '456' };
-  const disabled = createHarness();
-  pixelHandler(createRequest(query), createResponse(), disabled.overrides);
-  assert.equal(disabled.scheduled.length, 0);
-
-  const enabled = createHarness({
-    overrides: { allowUnsigned: true, unsignedExpiresAt: TEST_NOW + 60 },
-  });
-  pixelHandler(createRequest(query), createResponse(), enabled.overrides);
-  await enabled.settle();
-  assert.equal(enabled.requests[0].payload.tracking_version, 'legacy');
+test('accepts merge-tag values as sent, including Beehiiv-prefixed IDs', async () => {
+  for (const [subscriberId, postId] of [
+    ['123', '456'],
+    ['0c2b2f7e-3f1a-4d0e-9a51-7c1f3b2a9e10', 'post_8d7e1b52-6a1f-4c3b-9f0e-2a4b6c8d0e12'],
+    ['sub_0c2b2f7e-3f1a-4d0e-9a51-7c1f3b2a9e10', '8d7e1b52-6a1f-4c3b-9f0e-2a4b6c8d0e12'],
+  ]) {
+    const harness = createHarness();
+    pixelHandler(createRequest({
+      email: 'reader@example.com', subscriber_id: subscriberId, post_id: postId,
+    }), createResponse(), harness.overrides);
+    await harness.settle();
+    assert.equal(harness.requests.length, 1);
+    const { payload } = harness.requests[0];
+    assert.equal(payload.tracking_version, 'legacy');
+    assert.equal(payload.subscriber_id, subscriberId);
+    assert.equal(payload.post_id, postId);
+  }
 });
 
-test('automatically disables unsigned migration without a future cutoff', () => {
-  const query = { email: 'legacy@example.com', subscriber_id: '123', post_id: '456' };
-  for (const unsignedExpiresAt of [undefined, TEST_NOW, TEST_NOW - 1]) {
-    const harness = createHarness({
-      overrides: { allowUnsigned: true, unsignedExpiresAt },
-    });
-    pixelHandler(createRequest(query), createResponse(), harness.overrides);
-    assert.equal(harness.scheduled.length, 0);
-  }
+test('restores the plus of a plus-address that the query string turned into a space', async () => {
+  const harness = createHarness();
+  pixelHandler(createRequest({
+    email: 'reader news@example.com', subscriber_id: '123', post_id: '456',
+  }), createResponse(), harness.overrides);
+  await harness.settle();
+  assert.equal(harness.requests[0].payload.email, 'reader+news@example.com');
+});
+
+test('delivers merge-tag values without a token secret, and refuses them when signed tracking is required', async () => {
+  const query = { email: 'reader@example.com', subscriber_id: '123', post_id: '456' };
+  const noSecret = createHarness({ overrides: { secret: undefined, environment: {} } });
+  pixelHandler(createRequest(query), createResponse(), noSecret.overrides);
+  await noSecret.settle();
+  assert.equal(noSecret.requests.length, 1);
+
+  const required = createHarness({ overrides: { requireSigned: true } });
+  pixelHandler(createRequest(query), createResponse(), required.overrides);
+  assert.equal(required.scheduled.length, 0);
+
+  const fromEnvironment = createHarness({
+    overrides: { environment: { REQUIRE_SIGNED_TRACKING: 'true' } },
+  });
+  pixelHandler(createRequest(query), createResponse(), fromEnvironment.overrides);
+  assert.equal(fromEnvironment.scheduled.length, 0);
 });
 
 test('suppresses immediate signed-token replays and uses a stable event ID bucket', async () => {
@@ -128,9 +149,7 @@ test('suppresses immediate signed-token replays and uses a stable event ID bucke
 });
 
 test('bounds repeated invalid-request diagnostics per warm instance', () => {
-  const harness = createHarness({
-    overrides: { allowUnsigned: true, unsignedExpiresAt: TEST_NOW + 60 },
-  });
+  const harness = createHarness();
   const invalidQuery = {
     email: 'invalid@example.com',
     subscriber_id: '{{subscriber_id}}',
@@ -155,8 +174,8 @@ test('allows GET only and does not schedule delivery for invalid configuration',
   assert.equal(configHarness.scheduled.length, 0);
   assert.equal(configHarness.logs[0].message, 'Tracking delivery disabled: invalid POSTHOG_WEBHOOK_URL');
 
+  // A secret too short to use refuses signed tokens; it is never used to read one.
   const secretHarness = createHarness({ overrides: { secret: 'short' } });
   pixelHandler(createRequest({ t: token('pixel') }), createResponse(), secretHarness.overrides);
   assert.equal(secretHarness.scheduled.length, 0);
-  assert.equal(secretHarness.logs[0].message, 'Tracking delivery disabled: invalid TRACKING_TOKEN_SECRET');
 });

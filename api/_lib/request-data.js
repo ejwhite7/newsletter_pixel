@@ -19,6 +19,12 @@ export function isValidIdentifier(value) {
     && !MERGE_TAG_PATTERN.test(value);
 }
 
+// A merge tag is usually inserted without URL encoding, so the "+" of a
+// plus-address arrives as a space. An email address never contains a space.
+function restorePlus(email) {
+  return email.replace(/ /g, '+');
+}
+
 function isSingleString(value) {
   return typeof value === 'string';
 }
@@ -33,6 +39,7 @@ function validateFields(data) {
 export function resolveRequestData(query, audience, options) {
   const token = query?.t;
   if (isSingleString(token)) {
+    if (!options.secret) return { ok: false, code: 'signing_not_configured' };
     try {
       const payload = verifyTrackingToken(token, {
         secret: options.secret,
@@ -54,12 +61,17 @@ export function resolveRequestData(query, audience, options) {
   }
   if (token !== undefined) return { ok: false, code: 'invalid_token' };
 
-  if (!options.allowUnsigned) return { ok: false, code: 'unsigned_tracking_disabled' };
+  // Values filled in by the provider's merge tags, sent as plain parameters.
+  if (options.requireSigned) return { ok: false, code: 'unsigned_tracking_disabled' };
   const { email, subscriber_id, post_id } = query ?? {};
   if (![email, subscriber_id, post_id].every(isSingleString)) {
     return { ok: false, code: 'invalid_legacy_parameters' };
   }
-  const validation = validateFields({ email, subscriber_id, post_id });
+  const validation = validateFields({
+    email: restorePlus(email.trim()),
+    subscriber_id: subscriber_id.trim(),
+    post_id: post_id.trim(),
+  });
   return validation.ok
     ? { ...validation, tracking_version: 'legacy' }
     : validation;

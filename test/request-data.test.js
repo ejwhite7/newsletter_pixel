@@ -25,22 +25,23 @@ test('accepts provider-compatible opaque IDs and plus-addresses', () => {
   }
 });
 
-test('rejects placeholders, duplicate values, and unsigned requests by default', () => {
+test('rejects placeholders, duplicate values, and unsigned requests when signing is required', () => {
   assert.equal(resolveRequestData({
     email: 'person@example.com', subscriber_id: '123', post_id: '456',
-  }, 'pixel', { secret: TEST_SECRET }).code, 'unsigned_tracking_disabled');
+  }, 'pixel', { secret: TEST_SECRET, requireSigned: true }).code, 'unsigned_tracking_disabled');
+  assert.equal(resolveRequestData({ t: 'v1.a.b' }, 'pixel', {}).code, 'signing_not_configured');
   assert.equal(resolveRequestData({
     email: 'person@example.com', subscriber_id: ['123', '456'], post_id: '789',
-  }, 'pixel', { secret: TEST_SECRET, allowUnsigned: true }).code, 'invalid_legacy_parameters');
+  }, 'pixel', { secret: TEST_SECRET }).code, 'invalid_legacy_parameters');
   assert.equal(resolveRequestData({
     email: 'person@example.com', subscriber_id: '{{subscriber_id}}', post_id: '789',
-  }, 'pixel', { secret: TEST_SECRET, allowUnsigned: true }).code, 'invalid_subscriber_id');
+  }, 'pixel', { secret: TEST_SECRET }).code, 'invalid_subscriber_id');
 });
 
-test('supports explicitly enabled legacy migration mode with numeric IDs', () => {
+test('accepts merge-tag values with numeric IDs by default', () => {
   const result = resolveRequestData({
     email: 'person+legacy@example.com', subscriber_id: '123', post_id: '456',
-  }, 'pixel', { secret: TEST_SECRET, allowUnsigned: true });
+  }, 'pixel', { secret: TEST_SECRET });
   assert.equal(result.ok, true);
   assert.equal(result.tracking_version, 'legacy');
 });

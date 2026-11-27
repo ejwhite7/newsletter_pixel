@@ -353,8 +353,8 @@ const html = `<!DOCTYPE html>
             <span class="code-title">email-template.html</span>
           </div>
           <div class="code-content">
-            <pre><span class="comment">&lt;!-- Add this anywhere in your email HTML --&gt;</span>
-<span class="tag">&lt;img</span> <span class="attr">src</span>=<span class="value">"https://your-app.vercel.app/api/pixel?t={{tracking_token}}"</span>
+            <pre><span class="comment">&lt;!-- Add this at the end of your email HTML --&gt;</span>
+<span class="tag">&lt;img</span> <span class="attr">src</span>=<span class="value">"https://your-app.vercel.app/api/pixel?email={{email}}&amp;subscriber_id={{subscriber_id}}&amp;post_id={{post_id}}"</span>
      <span class="attr">width</span>=<span class="value">"1"</span> <span class="attr">height</span>=<span class="value">"1"</span> <span class="attr">alt</span>=<span class="value">""</span>
      <span class="attr">style</span>=<span class="value">"display:block;border:0;opacity:0;"</span> <span class="tag">/&gt;</span></pre>
           </div>
@@ -372,7 +372,7 @@ const html = `<!DOCTYPE html>
             <div class="step-number">1</div>
             <div class="step-content">
               <h3>Deploy to Vercel</h3>
-              <p>Click the deploy button or clone the repo. Set <code>POSTHOG_WEBHOOK_URL</code> and a strong <code>TRACKING_TOKEN_SECRET</code> in Vercel.</p>
+              <p>Click the deploy button or clone the repo. Set <code>POSTHOG_WEBHOOK_URL</code> in Vercel. Add a strong <code>TRACKING_TOKEN_SECRET</code> only if you use signed tokens.</p>
             </div>
           </div>
           <div class="step">
@@ -386,7 +386,7 @@ const html = `<!DOCTYPE html>
             <div class="step-number">3</div>
             <div class="step-content">
               <h3>Add to Your Emails</h3>
-              <p>Generate signed tracking tokens upstream, store them in a provider custom field, and insert the token merge tag into your template.</p>
+              <p>Paste the pixel into your template with your provider's merge tags for email, subscriber ID and post ID. Signed tokens are optional.</p>
             </div>
           </div>
         </div>

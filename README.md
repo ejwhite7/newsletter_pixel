@@ -1,10 +1,13 @@
 # Newsletter Tracking Pixel
 
-A small Vercel service that returns an email tracking pixel immediately and forwards authenticated open events to PostHog or another webhook.
+A small Vercel service that returns an email tracking pixel immediately and forwards open events to PostHog or another webhook.
 
-## Security model
+## How a pixel identifies the reader
 
-Tracking URLs contain an encrypted, authenticated token instead of raw subscriber data. Each token is bound to either the pixel or bot-trap endpoint and has an expiry time. Modified, expired, malformed, unsigned, or endpoint-swapped tokens still receive the transparent image but do not generate analytics events.
+Two kinds of tracking URL are accepted:
+
+- **Merge tags (the default).** The URL carries `email`, `subscriber_id` and `post_id`, filled in by the email provider's merge tags at send time, such as Beehiiv's `{{email}}`, `{{subscriber_id}}` and `{{post_id}}`. IDs are accepted as the provider sends them, with or without a prefix such as `post_`. A value the provider left unfilled (still containing `{{`) produces no event. A space in the email is read as the `+` of a plus-address, because merge tags are inserted without URL encoding. Anyone who knows the URL format can send a fake open; set `REQUIRE_SIGNED_TRACKING=true` to refuse these URLs.
+- **Signed tokens (optional).** The URL carries `t`, an encrypted, authenticated token bound to either the pixel or bot-trap endpoint, with an expiry time. These need `TRACKING_TOKEN_SECRET`. Modified, expired, malformed or endpoint-swapped tokens still receive the transparent image but do not generate analytics events.
 
 Webhook delivery runs through Vercel `waitUntil()`, checks HTTP status codes, times out slow requests, and retries bounded transient failures.
 
@@ -16,10 +19,9 @@ Webhook delivery runs through Vercel `waitUntil()`, checks HTTP status codes, ti
    | Variable | Required | Description |
    |---|---:|---|
    | `POSTHOG_WEBHOOK_URL` | Yes | HTTPS destination for event payloads |
-   | `TRACKING_TOKEN_SECRET` | Yes | At least 32 random bytes used to encrypt and authenticate tokens |
+   | `TRACKING_TOKEN_SECRET` | For signed tokens | At least 32 random bytes used to encrypt and authenticate tokens |
    | `TRACKING_TOKEN_SECRET_PREVIOUS` | No | Previous secret during a controlled rotation |
-   | `ALLOW_UNSIGNED_TRACKING` | No | Temporary migration flag; secure default is `false` |
-   | `UNSIGNED_TRACKING_EXPIRES_AT` | With legacy mode | ISO timestamp after which unsigned delivery stops automatically |
+   | `REQUIRE_SIGNED_TRACKING` | No | `true` refuses merge-tag URLs and accepts only signed tokens |
 
 3. Generate a secret without committing or printing it in logs:
 
@@ -59,7 +61,13 @@ Each input record requires `email`, `subscriber_id`, and `post_id`. Each output 
 
 ## Email integration
 
-Pixel:
+With merge tags (Beehiiv shown), placed last in the email and shown in email only:
+
+```html
+<img src="https://YOUR-DEPLOYMENT.vercel.app/api/pixel?email={{email}}&subscriber_id={{subscriber_id}}&post_id={{post_id}}" width="1" height="1" alt="" style="display:block;border:0;opacity:0;" />
+```
+
+With signed tokens, pixel:
 
 ```html
 <img src="https://YOUR-DEPLOYMENT.vercel.app/api/pixel?t={{tracking_token}}" width="1" height="1" alt="" style="display:block;border:0;opacity:0;" />
@@ -85,17 +93,6 @@ Before sending a campaign:
 
 The exact custom-field import and merge-tag syntax varies by provider. Token values use base64url and therefore do not contain query-string `+`, `&`, or `=` characters.
 
-## Legacy migration
-
-Unsigned query parameters are disabled by default. If already-scheduled campaigns still use the old URL contract, temporarily set both values:
-
-```text
-ALLOW_UNSIGNED_TRACKING=true
-UNSIGNED_TRACKING_EXPIRES_AT=2026-09-15T00:00:00Z
-```
-
-Legacy mode accepts bounded non-placeholder email, subscriber, and post values, including numeric IDs. It does not prevent event forgery. The handler automatically disables legacy delivery at the configured timestamp. After migration, set the flag to `false` and remove the expiry; old URLs will continue returning a transparent image but will no longer forward events.
-
 ## Event payloads
 
 Every event contains:
@@ -113,6 +110,8 @@ Every event contains:
   "tracking_version": "v1"
 }
 ```
+
+`tracking_version` is `v1` for a signed token and `legacy` for merge-tag values.
 
 Pixel events also contain:
 
