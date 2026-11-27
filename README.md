@@ -6,7 +6,7 @@ A small Vercel service that returns an email tracking pixel immediately and forw
 
 Two kinds of tracking URL are accepted:
 
-- **Merge tags (the default).** The URL carries `email`, `subscriber_id` and `post_id`, filled in by the email provider's merge tags at send time, such as Beehiiv's `{{email}}`, `{{subscriber_id}}` and `{{post_id}}`. IDs are accepted as the provider sends them, with or without a prefix such as `post_`. A value the provider left unfilled (still containing `{{`) produces no event. A space in the email is read as the `+` of a plus-address, because merge tags are inserted without URL encoding. Anyone who knows the URL format can send a fake open; set `REQUIRE_SIGNED_TRACKING=true` to refuse these URLs.
+- **Merge tags (the default).** The URL carries `email`, `subscriber_id` and `post_id`, filled in by the email provider's merge tags at send time, such as Beehiiv's `{{email}}`, `{{subscriber_id}}` and `{{resource_id}}` (Beehiiv's tag for the post's own id, sent as `post_id`). IDs are accepted as the provider sends them, with or without a prefix such as `post_`. A value the provider left unfilled (still containing `{{`) produces no event. A space in the email is read as the `+` of a plus-address, because merge tags are inserted without URL encoding. Anyone who knows the URL format can send a fake open; set `REQUIRE_SIGNED_TRACKING=true` to refuse these URLs.
 - **Signed tokens (optional).** The URL carries `t`, an encrypted, authenticated token bound to either the pixel or bot-trap endpoint, with an expiry time. These need `TRACKING_TOKEN_SECRET`. Modified, expired, malformed or endpoint-swapped tokens still receive the transparent image but do not generate analytics events.
 
 Webhook delivery runs through Vercel `waitUntil()`, checks HTTP status codes, times out slow requests, and retries bounded transient failures.
@@ -64,7 +64,7 @@ Each input record requires `email`, `subscriber_id`, and `post_id`. Each output 
 With merge tags (Beehiiv shown), placed last in the email and shown in email only:
 
 ```html
-<img src="https://YOUR-DEPLOYMENT.vercel.app/api/pixel?email={{email}}&subscriber_id={{subscriber_id}}&post_id={{post_id}}" width="1" height="1" alt="" style="display:block;border:0;opacity:0;" />
+<img src="https://YOUR-DEPLOYMENT.vercel.app/api/pixel?email={{email}}&subscriber_id={{subscriber_id}}&post_id={{resource_id}}" width="1" height="1" alt="" style="display:block;border:0;opacity:0;" />
 ```
 
 With signed tokens, pixel:

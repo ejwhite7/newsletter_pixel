@@ -354,7 +354,7 @@ const html = `<!DOCTYPE html>
           </div>
           <div class="code-content">
             <pre><span class="comment">&lt;!-- Add this at the end of your email HTML --&gt;</span>
-<span class="tag">&lt;img</span> <span class="attr">src</span>=<span class="value">"https://your-app.vercel.app/api/pixel?email={{email}}&amp;subscriber_id={{subscriber_id}}&amp;post_id={{post_id}}"</span>
+<span class="tag">&lt;img</span> <span class="attr">src</span>=<span class="value">"https://your-app.vercel.app/api/pixel?email={{email}}&amp;subscriber_id={{subscriber_id}}&amp;post_id={{resource_id}}"</span>
      <span class="attr">width</span>=<span class="value">"1"</span> <span class="attr">height</span>=<span class="value">"1"</span> <span class="attr">alt</span>=<span class="value">""</span>
      <span class="attr">style</span>=<span class="value">"display:block;border:0;opacity:0;"</span> <span class="tag">/&gt;</span></pre>
           </div>
