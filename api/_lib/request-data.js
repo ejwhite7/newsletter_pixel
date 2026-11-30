@@ -33,7 +33,8 @@ function validateFields(data) {
   if (!isValidEmail(data.email)) return { ok: false, code: 'invalid_email' };
   if (!isValidIdentifier(data.subscriber_id) || data.subscriber_id.includes('@')) return { ok: false, code: 'invalid_subscriber_id' };
   if (!isValidIdentifier(data.post_id)) return { ok: false, code: 'invalid_post_id' };
-  return { ok: true, data };
+  const uuid = /^(?:sub_)?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(data.subscriber_id);
+  return { ok: true, data: { ...data, subscriber_id: uuid ? uuid[1].toLowerCase() : data.subscriber_id } };
 }
 
 export function resolveRequestData(query, audience, options) {

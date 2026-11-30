@@ -92,7 +92,7 @@ test('accepts merge-tag values as sent, including Beehiiv-prefixed IDs', async (
     assert.equal(harness.requests.length, 1);
     const { payload } = harness.requests[0];
     assert.equal(payload.tracking_version, 'legacy');
-    assert.equal(payload.subscriber_id, subscriberId);
+    assert.equal(payload.subscriber_id, subscriberId.replace(/^sub_/, ''));
     assert.equal(payload.post_id, postId);
   }
 });
@@ -175,21 +175,43 @@ test('never substitutes email for the subscription ID or guesses between conflic
 
 test('direct capture uses one destination, subscription ID, request IP and stable retry identity', async () => {
   const harness = createHarness({ overrides: { environment: { POSTHOG_US_PROJECT_TOKEN: 'phc_fixture' }, eventId: undefined } });
-  const query = { email: 'fixture@example.com', subscriber_id: 'sub_direct', post_id: 'post_1' };
+  const query = { email: 'fixture@example.com', subscriber_id: 'sub_01234567-89ab-cdef-8123-456789abcdef', post_id: 'post_1' };
   pixelHandler(createRequest(query), createResponse(), harness.overrides);
   await harness.settle();
   assert.equal(harness.requests.length, 1);
   const { url, init, payload } = harness.requests[0];
   assert.equal(url, 'https://us.i.posthog.com/i/v0/e/');
   assert.equal(payload.event, 'beehiiv.email_opened');
-  assert.equal(payload.distinct_id, 'sub_direct');
+  assert.equal(payload.distinct_id, '01234567-89ab-cdef-8123-456789abcdef');
   assert.equal(payload.properties.$ip, '203.0.113.10');
   assert.equal(payload.properties.subscription_id, payload.distinct_id);
   assert.equal(payload.uuid, init.headers['Idempotency-Key']);
   assert.match(payload.uuid, /^[a-f0-9-]{36}$/);
-  assert.ok(!JSON.stringify(payload).includes('fixture@example.com'));
+  assert.equal(payload.properties.email, query.email);
+  assert.equal(payload.properties.$set.email, undefined); // public URL is not an authoritative profile update
+  assert.equal(payload.properties.open_evidence, 'unverified');
+  assert.equal(payload.properties.$set_once.first_likely_email_open_at, undefined);
+  assert.equal(payload.properties.$set_once.first_human_email_open_at, undefined);
   assert.equal(payload.api_key, 'phc_fixture');
   assert.equal(payload.timestamp, new Date(TEST_NOW * 1000).toISOString());
+});
+
+test('only a recognized direct mail client can set the estimated first open', async () => {
+  for (const [userAgent, headers, expected] of [
+    ['Outlook-iOS/1', {}, 'likely_reader'],
+    ['Outlook-iOS/1', { purpose: 'prefetch' }, 'automated'],
+    ['GoogleImageProxy', {}, 'proxy'],
+    ['Proofpoint', {}, 'automated'],
+    ['Mozilla/5.0', {}, 'unverified'],
+  ]) {
+    const h = createHarness({ overrides: { environment: { POSTHOG_US_PROJECT_TOKEN: 'fixture' } } });
+    pixelHandler(createRequest({ email: 'fixture@example.com', subscriber_id: '123', post_id: '456' }, { userAgent, headers }), createResponse(), h.overrides);
+    await h.settle();
+    const p = h.requests[0].payload.properties;
+    assert.equal(p.open_evidence, expected);
+    assert.equal(p.$set_once.first_likely_email_open_at, expected === 'likely_reader' ? p.timestamp : undefined);
+    assert.equal(p.$set_once.first_human_email_open_at, undefined);
+  }
 });
 
 test('bounds repeated invalid-request diagnostics per warm instance', () => {

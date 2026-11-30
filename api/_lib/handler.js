@@ -147,10 +147,14 @@ export function createTrackingHandler(config) {
         timestamp: new Date((now - now % REPLAY_SUPPRESSION_SECONDS) * 1000).toISOString(),
         properties: {
           ...properties,
+          email,
           $lib: 'newsletter-pixel',
           $insert_id: event_id,
           $set: { subscriber_id: distinct_id, subscription_id: distinct_id },
-          ...(event_type === 'email_opened' ? { $set_once: { first_email_open: payload.timestamp } } : {}),
+          ...(event_type === 'email_opened' ? { $set_once: {
+            first_email_open: payload.timestamp,
+            ...(payload.open_evidence === 'likely_reader' ? { first_likely_email_open_at: payload.timestamp } : {}),
+          } } : {}),
           ...(!payload.$ip ? { $geoip_disable: true } : {}),
         },
       };

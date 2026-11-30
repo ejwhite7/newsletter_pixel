@@ -96,7 +96,7 @@ The exact custom-field import and merge-tag syntax varies by provider. Token val
 
 ## Event payloads
 
-For direct PostHog capture, `distinct_id` is the provider's subscription ID. `subscriber_id` and `subscription_id` are aliases; merge-tag URLs may use either name. Conflicting values or email-shaped IDs are rejected. Direct capture does not send the reader's email or change existing profile names. The image fetcher's IP (which can belong to a mail proxy) is sent as `$ip` when available and not loopback.
+For direct PostHog capture, `distinct_id` is the provider's subscription ID. `subscriber_id` and `subscription_id` are aliases; merge-tag URLs may use either name. Conflicting values or email-shaped IDs are rejected. Valid UUIDs with or without `sub_` use one lowercase bare UUID. Other provider IDs remain unchanged. Direct capture sends `properties.email`; unsigned pixel URLs are not authoritative for profile email. Set person email from the publication's subscriber lifecycle webhooks. The image fetcher's IP (which can belong to a mail proxy) is sent as `$ip` when available and not loopback.
 
 In webhook mode the payload contains:
 
@@ -170,6 +170,8 @@ Map all request properties that you intend to analyze. A complete mapping is:
 }
 ```
 
+`open_evidence` distinguishes `automated`, `proxy`, `likely_reader` (a recognized direct mail client), and `unverified` (including generic WebKit and possible Apple privacy loads). None proves an open. `first_email_open` is the first raw fetch; `first_likely_email_open_at` is the first received qualifying estimate in UTC ISO 8601. Use the minimum qualifying event time at or after signup for historical comparisons, not arrival order. Do not populate a confirmed-human timestamp from a pixel.
+
 `is_image_proxy` does not mean spam. Gmail and Yahoo proxy legitimate opens. `automation_confidence` is evidence, not certainty. Use explicit scanner or prefetch signals alongside campaign timing before suppressing engagement.
 
 Within one warm instance the service suppresses repeated requests for 10 seconds: by token for signed links, or by endpoint, subscriber, post, IP and user agent for merge tags. Direct capture also assigns the same top-level event UUID and timestamp for matches in the same 10-second slot across instances. The unrounded time remains in `properties.timestamp`. Requests split across instances and a slot boundary can still produce two events. A generic webhook receiver must implement its own idempotency.
@@ -201,7 +203,7 @@ git diff --check
 ## Privacy and limitations
 
 - The encrypted URL token prevents subscriber email addresses from appearing as plaintext in URLs.
-- Generic webhook payloads contain subscriber email and IP address; direct PostHog capture omits email. Existing merge-tag links can still contain an email in the URL. Configure access, retention, consent, and deletion practices accordingly.
+- Both generic webhook and direct PostHog events contain subscriber email and fetcher IP address. Existing merge-tag links can still contain an email in the URL. Configure access, retention, consent, and deletion practices accordingly.
 - Image proxies and privacy-focused mail clients limit the accuracy of open tracking.
 - Do not treat a missing open as proof that a subscriber did not read an email.
 - Do not permanently classify a subscriber as a bot based on one request.

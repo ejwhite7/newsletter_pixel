@@ -41,11 +41,9 @@ function clientFamily(userAgent) {
 }
 
 function isPrefetch(headers) {
-  const purpose = headers?.purpose || headers?.['x-purpose'] || headers?.['sec-purpose'] || '';
-  const mozPrefetch = headers?.['x-moz'] || '';
-  return typeof purpose === 'string'
-    && typeof mozPrefetch === 'string'
-    && (/prefetch|preview/i.test(purpose) || /prefetch/i.test(mozPrefetch));
+  return ['purpose', 'x-purpose', 'sec-purpose', 'x-moz'].some(
+    key => typeof headers?.[key] === 'string' && /prefetch|preview/i.test(headers[key])
+  );
 }
 
 function suspiciousUserAgent(userAgent, knownClient, imageProxy, scanner) {
@@ -71,6 +69,9 @@ export function classifyRequest(headers = {}) {
       : 'none';
 
   return {
+    open_evidence: scannerVendor || prefetch ? 'automated'
+      : imageProxy ? 'proxy'
+      : family && family !== 'webkit' ? 'likely_reader' : 'unverified',
     client_family: family,
     is_image_proxy: Boolean(imageProxy),
     image_proxy: imageProxy,
