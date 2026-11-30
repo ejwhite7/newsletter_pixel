@@ -153,7 +153,10 @@ export function createTrackingHandler(config) {
           $set: { subscriber_id: distinct_id, subscription_id: distinct_id },
           ...(event_type === 'email_opened' ? { $set_once: {
             first_email_open: payload.timestamp,
-            ...(payload.open_evidence === 'likely_reader' ? { first_likely_email_open_at: payload.timestamp } : {}),
+            ...(payload.open_evidence === 'likely_reader' ? {
+              first_confirmed_email_engagement_at: payload.timestamp,
+              first_likely_email_open_at: payload.timestamp,
+            } : {}),
           } } : {}),
           ...(!payload.$ip ? { $geoip_disable: true } : {}),
         },

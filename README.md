@@ -170,7 +170,7 @@ Map all request properties that you intend to analyze. A complete mapping is:
 }
 ```
 
-`open_evidence` distinguishes `automated`, `proxy`, `likely_reader` (a recognized direct mail client), and `unverified` (including generic WebKit and possible Apple privacy loads). None proves an open. `first_email_open` is the first raw fetch; `first_likely_email_open_at` is the first received qualifying estimate in UTC ISO 8601. Use the minimum qualifying event time at or after signup for historical comparisons, not arrival order. Do not populate a confirmed-human timestamp from a pixel.
+`open_evidence` distinguishes `automated`, `proxy`, `likely_reader` (a recognized direct mail client), and `unverified` (including generic WebKit and possible Apple privacy loads). None proves an open. `first_email_open` is the first raw fetch. PostHog sets `first_confirmed_email_engagement_at` once, on the first received `beehiiv.email_opened` with `open_evidence = 'likely_reader'`. It uses the unrounded UTC ISO 8601 timestamp, comparable to `signed_up_at`; no poll or click is required. `first_likely_email_open_at` remains a compatibility name for the same signal. For historical event-time analysis, take the minimum qualifying timestamp at or after signup rather than relying on arrival order.
 
 `is_image_proxy` does not mean spam. Gmail and Yahoo proxy legitimate opens. `automation_confidence` is evidence, not certainty. Use explicit scanner or prefetch signals alongside campaign timing before suppressing engagement.
 

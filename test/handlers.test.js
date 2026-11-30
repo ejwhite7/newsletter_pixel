@@ -210,7 +210,8 @@ test('only a recognized direct mail client can set the estimated first open', as
     const p = h.requests[0].payload.properties;
     assert.equal(p.open_evidence, expected);
     assert.equal(p.$set_once.first_likely_email_open_at, expected === 'likely_reader' ? p.timestamp : undefined);
-    assert.equal(p.$set_once.first_human_email_open_at, undefined);
+    assert.equal(p.$set_once.first_confirmed_email_engagement_at, expected === 'likely_reader' ? p.timestamp : undefined);
+    assert.equal(p.$set?.first_confirmed_email_engagement_at, undefined);
   }
 });
 
