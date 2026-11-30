@@ -31,7 +31,7 @@ function isSingleString(value) {
 
 function validateFields(data) {
   if (!isValidEmail(data.email)) return { ok: false, code: 'invalid_email' };
-  if (!isValidIdentifier(data.subscriber_id)) return { ok: false, code: 'invalid_subscriber_id' };
+  if (!isValidIdentifier(data.subscriber_id) || data.subscriber_id.includes('@')) return { ok: false, code: 'invalid_subscriber_id' };
   if (!isValidIdentifier(data.post_id)) return { ok: false, code: 'invalid_post_id' };
   return { ok: true, data };
 }
@@ -63,7 +63,11 @@ export function resolveRequestData(query, audience, options) {
 
   // Values filled in by the provider's merge tags, sent as plain parameters.
   if (options.requireSigned) return { ok: false, code: 'unsigned_tracking_disabled' };
-  const { email, subscriber_id, post_id } = query ?? {};
+  const { email, subscription_id, subscriber_id: legacyId, post_id } = query ?? {};
+  if (subscription_id !== undefined && legacyId !== undefined && subscription_id !== legacyId) {
+    return { ok: false, code: 'conflicting_subscription_ids' };
+  }
+  const subscriber_id = subscription_id ?? legacyId;
   if (![email, subscriber_id, post_id].every(isSingleString)) {
     return { ok: false, code: 'invalid_legacy_parameters' };
   }

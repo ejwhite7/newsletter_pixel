@@ -18,7 +18,8 @@ Webhook delivery runs through Vercel `waitUntil()`, checks HTTP status codes, ti
 
    | Variable | Required | Description |
    |---|---:|---|
-   | `POSTHOG_WEBHOOK_URL` | Yes | HTTPS destination for event payloads |
+   | `POSTHOG_US_PROJECT_TOKEN` | For US PostHog direct capture | Project ingestion token, **not** a personal API key. When present, sends to the US Capture API only; no webhook call. |
+   | `POSTHOG_WEBHOOK_URL` | Otherwise | HTTPS destination for webhook payloads |
    | `TRACKING_TOKEN_SECRET` | For signed tokens | At least 32 random bytes used to encrypt and authenticate tokens |
    | `TRACKING_TOKEN_SECRET_PREVIOUS` | No | Previous secret during a controlled rotation |
    | `REQUIRE_SIGNED_TRACKING` | No | `true` refuses merge-tag URLs and accepts only signed tokens |
@@ -95,7 +96,9 @@ The exact custom-field import and merge-tag syntax varies by provider. Token val
 
 ## Event payloads
 
-Every event contains:
+For direct PostHog capture, `distinct_id` is the provider's subscription ID. `subscriber_id` and `subscription_id` are aliases; merge-tag URLs may use either name. Conflicting values or email-shaped IDs are rejected. Direct capture does not send the reader's email or change existing profile names. The image fetcher's IP (which can belong to a mail proxy) is sent as `$ip` when available and not loopback.
+
+In webhook mode the payload contains:
 
 ```json
 {
@@ -169,7 +172,7 @@ Map all request properties that you intend to analyze. A complete mapping is:
 
 `is_image_proxy` does not mean spam. Gmail and Yahoo proxy legitimate opens. `automation_confidence` is evidence, not certainty. Use explicit scanner or prefetch signals alongside campaign timing before suppressing engagement.
 
-`$insert_id` makes bounded delivery retries idempotent in PostHog. The service also suppresses immediate duplicate loads of the same signed token within one warm function instance and assigns a stable five-minute event ID bucket. Repeated opens outside that bucket remain measurable.
+Within one warm instance the service suppresses repeated requests for 10 seconds: by token for signed links, or by endpoint, subscriber, post, IP and user agent for merge tags. Direct capture also assigns the same top-level event UUID and timestamp for matches in the same 10-second slot across instances. The unrounded time remains in `properties.timestamp`. Requests split across instances and a slot boundary can still produce two events. A generic webhook receiver must implement its own idempotency.
 
 ## Local development
 
@@ -198,7 +201,7 @@ git diff --check
 ## Privacy and limitations
 
 - The encrypted URL token prevents subscriber email addresses from appearing as plaintext in URLs.
-- Event payloads still contain subscriber email and IP address. Configure access, retention, consent, and deletion practices accordingly.
+- Generic webhook payloads contain subscriber email and IP address; direct PostHog capture omits email. Existing merge-tag links can still contain an email in the URL. Configure access, retention, consent, and deletion practices accordingly.
 - Image proxies and privacy-focused mail clients limit the accuracy of open tracking.
 - Do not treat a missing open as proof that a subscriber did not read an email.
 - Do not permanently classify a subscriber as a bot based on one request.

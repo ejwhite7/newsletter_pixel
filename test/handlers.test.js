@@ -145,15 +145,59 @@ test('suppresses immediate signed-token replays and uses a stable event ID bucke
   pixelHandler(createRequest({ t: trackingToken }), createResponse(), later.overrides);
   await later.settle();
   assert.equal(later.requests.length, 1);
-  assert.equal(later.requests[0].payload.event_id, first.requests[0].payload.event_id);
+  assert.notEqual(later.requests[0].payload.event_id, first.requests[0].payload.event_id);
+});
+
+test('merge-tag double loads emit once, without swallowing another post or a later open', async () => {
+  const harness = createHarness({ overrides: { eventId: undefined } });
+  const query = { email: 'reader@example.com', subscription_id: 'sub_repeat', post_id: 'post_1' };
+  const hit = (q, now) => pixelHandler(createRequest(q), createResponse(), { ...harness.overrides, now });
+  hit(query, TEST_NOW);
+  hit(query, TEST_NOW + 1);
+  hit({ ...query, post_id: 'post_2' }, TEST_NOW + 1);
+  hit(query, TEST_NOW + 11);
+  await harness.settle();
+  assert.equal(harness.requests.length, 3);
+  assert.equal(new Set(harness.requests.map(r => r.payload.event_id)).size, 3);
+  const { payload } = harness.requests[0];
+  assert.equal(payload.distinct_id, 'sub_repeat');
+  assert.equal(payload.subscriber_id, payload.distinct_id);
+  assert.equal(payload.$ip, '203.0.113.10');
+});
+
+test('never substitutes email for the subscription ID or guesses between conflicting IDs', () => {
+  const harness = createHarness();
+  for (const ids of [{ subscriber_id: 'other@example.com' }, { subscription_id: 'sub_a', subscriber_id: 'sub_b' }]) {
+    pixelHandler(createRequest({ email: 'reader@example.com', ...ids, post_id: 'issue' }), createResponse(), harness.overrides);
+  }
+  assert.equal(harness.scheduled.length, 0);
+});
+
+test('direct capture uses one destination, subscription ID, request IP and stable retry identity', async () => {
+  const harness = createHarness({ overrides: { environment: { POSTHOG_US_PROJECT_TOKEN: 'phc_fixture' }, eventId: undefined } });
+  const query = { email: 'fixture@example.com', subscriber_id: 'sub_direct', post_id: 'post_1' };
+  pixelHandler(createRequest(query), createResponse(), harness.overrides);
+  await harness.settle();
+  assert.equal(harness.requests.length, 1);
+  const { url, init, payload } = harness.requests[0];
+  assert.equal(url, 'https://us.i.posthog.com/i/v0/e/');
+  assert.equal(payload.event, 'beehiiv.email_opened');
+  assert.equal(payload.distinct_id, 'sub_direct');
+  assert.equal(payload.properties.$ip, '203.0.113.10');
+  assert.equal(payload.properties.subscription_id, payload.distinct_id);
+  assert.equal(payload.uuid, init.headers['Idempotency-Key']);
+  assert.match(payload.uuid, /^[a-f0-9-]{36}$/);
+  assert.ok(!JSON.stringify(payload).includes('fixture@example.com'));
+  assert.equal(payload.api_key, 'phc_fixture');
+  assert.equal(payload.timestamp, new Date(TEST_NOW * 1000).toISOString());
 });
 
 test('bounds repeated invalid-request diagnostics per warm instance', () => {
   const harness = createHarness();
   const invalidQuery = {
     email: 'invalid@example.com',
-    subscriber_id: '{{subscriber_id}}',
-    post_id: 'post',
+    subscriber_id: 'valid-id',
+    post_id: '{{post_id}}',
   };
   for (let index = 0; index < 100; index += 1) {
     pixelHandler(createRequest(invalidQuery), createResponse(), harness.overrides);

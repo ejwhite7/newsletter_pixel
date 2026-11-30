@@ -32,6 +32,7 @@ async function fetchWithTimeout(fetchImpl, url, init, timeoutMs) {
 }
 
 export async function deliverWebhook(url, payload, options = {}) {
+  const eventId = payload.uuid ?? payload.event_id;
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
   const logger = options.logger ?? console;
   const maxAttempts = options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
@@ -41,7 +42,7 @@ export async function deliverWebhook(url, payload, options = {}) {
 
   if (!isValidWebhookUrl(url)) {
     logger.error('Webhook delivery skipped', {
-      event_id: payload.event_id,
+      event_id: eventId,
       category: 'invalid_webhook_configuration',
     });
     return { ok: false, category: 'invalid_webhook_configuration', attempts: 0 };
@@ -53,7 +54,7 @@ export async function deliverWebhook(url, payload, options = {}) {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Idempotency-Key': payload.event_id,
+          'Idempotency-Key': eventId,
         },
         body: JSON.stringify(payload),
       }, timeoutMs);
@@ -62,7 +63,7 @@ export async function deliverWebhook(url, payload, options = {}) {
 
       const transient = isTransientStatus(response.status);
       logger.error('Webhook delivery failed', {
-        event_id: payload.event_id,
+        event_id: eventId,
         category: transient ? 'transient_http_error' : 'permanent_http_error',
         status: response.status,
         attempt,
@@ -78,7 +79,7 @@ export async function deliverWebhook(url, payload, options = {}) {
     } catch (error) {
       const category = error?.name === 'AbortError' ? 'timeout' : 'network_error';
       logger.error('Webhook delivery failed', {
-        event_id: payload.event_id,
+        event_id: eventId,
         category,
         attempt,
       });
